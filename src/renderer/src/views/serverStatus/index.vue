@@ -176,7 +176,7 @@
                         </div>
                     </div>
 
-                    <div class="gpu-summary">
+                    <div v-if="server.gpuCount > 0" class="gpu-summary">
                         <div class="gpu-summary-head">
                             <div>
                                 <strong>{{ gpuSummary(server).active }}</strong>

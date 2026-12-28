@@ -260,6 +260,9 @@ const normalizeServer = (server = {}, index = 0) => {
         enabled: server.enabled !== false,
         os: server.os || 'Linux',
         hostname: server.hostname || '',
+        gpuCount: Number.isInteger(server.gpuCount) && server.gpuCount >= 0
+            ? server.gpuCount
+            : metrics.gpus.length || null,
         uptimeDays: Number(server.uptimeDays) || 0,
         lastSeen: server.lastSeen || '',
         error: server.error || '',
@@ -471,8 +474,22 @@ export const useServerStore = defineStore('servers', {
                 };
             });
 
+            const gpuScanAvailable = Array.isArray(incoming.gpus);
+            if (gpuScanAvailable) server.gpuCount = incoming.gpus.length;
+            const gpus = gpuScanAvailable ? incoming.gpus : Array.from(
+                { length: server.gpuCount || 0 },
+                (_, index) => ({
+                    id: previous.gpus?.[index]?.id || String(index),
+                    name: previous.gpus?.[index]?.name || `GPU ${index + 1}`,
+                    memoryTotal: null,
+                    memoryUsed: null,
+                    memoryFree: null,
+                    utilization: null
+                })
+            );
             const metrics = normalizeMetrics({
                 ...incoming,
+                gpus,
                 netInterfaces,
                 diskDevices,
                 netInRate: rate(incoming.netInTotal, previous.netInTotal),
@@ -575,7 +592,14 @@ export const useServerStore = defineStore('servers', {
             const testResult = await this.testServer(next);
             if (!testResult.ok) return testResult;
 
+            const connectionChanged = ['address', 'port', 'username'].some(
+                (key) => patch[key] != null && String(patch[key]).trim() !== String(server[key]).trim()
+            );
             Object.assign(server, patch);
+            if (connectionChanged) {
+                server.gpuCount = null;
+                server.metrics.gpus = [];
+            }
             server.port = Number(server.port) || 22;
             server.address = String(server.address || '').trim();
             server.username = String(server.username || '').trim();

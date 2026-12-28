@@ -315,10 +315,12 @@ export default {
             } finally { this.startupLoading = false; }
         },
         changeLanguage(options) {
-            this.setLanguage(options?.[0]?.key || 'cn');
+            const language = options?.[0]?.key;
+            if (language && language !== this.config.language) this.setLanguage(language);
         },
         changeDensity(options) {
-            this.updateConfig({ density: options?.[0]?.key || 'comfortable' });
+            const density = options?.[0]?.key;
+            if (density && density !== this.config.density) this.updateConfig({ density });
         },
         saveTimeout() {
             this.updateConfig({ requestTimeout: Number(this.timeoutDraft) });

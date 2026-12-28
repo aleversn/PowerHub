@@ -317,13 +317,22 @@ async function readTemperature(client) {
 
 async function readGpu(client) {
     const script = [
-        'nvidia-smi --query-gpu=index,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu --format=csv,noheader,nounits 2>/dev/null',
-        'lspci 2>/dev/null | grep -Ei "vga|3d|display" || true'
-    ].join('; ');
+        'if command -v nvidia-smi >/dev/null 2>&1; then',
+        '  gpu_output=$(nvidia-smi --query-gpu=index,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu --format=csv,noheader,nounits 2>/dev/null)',
+        '  if [ $? -eq 0 ] && [ -n "$gpu_output" ]; then printf "%s\\n%s\\n" "$gpu_output" "__POWERHUB_GPU_SCAN_OK__"; exit 0; fi',
+        'fi',
+        'if command -v lspci >/dev/null 2>&1; then',
+        '  gpu_output=$(lspci 2>/dev/null)',
+        '  if [ $? -eq 0 ]; then printf "%s\\n" "$gpu_output" | grep -Ei "vga|3d|display" || true; echo __POWERHUB_GPU_SCAN_OK__; fi',
+        'fi'
+    ].join('\n');
 
     try {
         const result = await execRemote(client, "sh -lc '" + script + "'", 8000);
         const lines = splitLines(result.stdout);
+        const marker = lines.indexOf('__POWERHUB_GPU_SCAN_OK__');
+        if (marker < 0) return null;
+        lines.splice(marker, 1);
         const nvidia = lines
             .filter((line) => /^\s*\d+\s*,/.test(line) && line.split(',').length >= 7)
             .map((line, index) => {
@@ -359,7 +368,7 @@ async function readGpu(client) {
             source: 'lspci'
         }));
     } catch {
-        return [];
+        return null;
     }
 }
 
