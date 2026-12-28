@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 
 const STORAGE_KEY = 'powerhub.servers.v3';
 const HISTORY_POINTS = 24;
+const GPU_DETECTION_VERSION = 2;
 const DEFAULT_POLL_SECONDS = 10;
 const now = () => new Date().toISOString();
 
@@ -247,6 +248,8 @@ const ipcError = (error) => ({
 
 const normalizeServer = (server = {}, index = 0) => {
     const metrics = normalizeMetrics(server.metrics);
+    const gpuCacheValid = server.gpuDetectionVersion === GPU_DETECTION_VERSION;
+    if (!gpuCacheValid) metrics.gpus = [];
     const address = server.address || server.host || server.ip || '127.0.0.1';
 
     return {
@@ -260,9 +263,10 @@ const normalizeServer = (server = {}, index = 0) => {
         enabled: server.enabled !== false,
         os: server.os || 'Linux',
         hostname: server.hostname || '',
-        gpuCount: Number.isInteger(server.gpuCount) && server.gpuCount >= 0
+        gpuDetectionVersion: GPU_DETECTION_VERSION,
+        gpuCount: gpuCacheValid && Number.isInteger(server.gpuCount) && server.gpuCount >= 0
             ? server.gpuCount
-            : metrics.gpus.length || null,
+            : null,
         uptimeDays: Number(server.uptimeDays) || 0,
         lastSeen: server.lastSeen || '',
         error: server.error || '',

@@ -315,6 +315,12 @@ async function readTemperature(client) {
     }
 }
 
+export function isPhysicalGpuPci(line) {
+    return /(?:vga(?: compatible)?|3d|display) controller/i.test(line)
+        && /(?:nvidia|advanced micro devices|amd|ati technologies|intel corporation)/i.test(line)
+        && !/(?:virtual|virtio|vmware|qxl|bochs|cirrus|aspeed|matrox|hyper-v|emulat)/i.test(line);
+}
+
 async function readGpu(client) {
     const script = [
         'if command -v nvidia-smi >/dev/null 2>&1; then',
@@ -357,7 +363,7 @@ async function readGpu(client) {
 
         if (nvidia.length) return nvidia;
 
-        return lines.map((line, index) => ({
+        return lines.filter(isPhysicalGpuPci).map((line, index) => ({
             id: String(index),
             name: line.replace(/^[0-9a-f:.]+\s+/i, '').trim() || `GPU ${index + 1}`,
             memoryTotal: 0,
