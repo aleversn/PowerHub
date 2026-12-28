@@ -1,5 +1,8 @@
 <template>
-    <div class="page-stack server-status-page" :style="{ '--status-sub-color': subColor }">
+    <div
+        class="page-stack server-status-page"
+        :style="{ '--status-sub-color': subColor }"
+    >
         <section class="status-summary">
             <article class="summary-card">
                 <span class="summary-icon accent">
@@ -171,6 +174,73 @@
                             ></serverChart>
                             <span class="metric-name">{{ local('Swap') }}</span>
                         </div>
+                    </div>
+
+                    <div class="gpu-summary">
+                        <div class="gpu-summary-head">
+                            <div>
+                                <strong>{{ gpuSummary(server).active }}</strong>
+                                / {{ gpuSummary(server).total }}
+                                {{ local('GPUs active') }}
+                            </div>
+                            <div class="gpu-average">
+                                <strong>{{ gpuSummary(server).average }}</strong
+                                ><span>{{
+                                    local('Average GPU utilization')
+                                }}</span>
+                            </div>
+                        </div>
+                        <div
+                            v-if="server.metrics.gpus.length"
+                            class="gpu-chips"
+                        >
+                            <span
+                                v-for="(gpu, index) in server.metrics.gpus"
+                                :key="gpu.id"
+                                class="gpu-chip"
+                                :class="{
+                                    'is-active': gpu.utilization > 0,
+                                    'is-unknown': gpu.utilization == null
+                                }"
+                                :title="
+                                    gpu.name +
+                                    ' · ' +
+                                    (gpu.utilization == null
+                                        ? local('Unavailable')
+                                        : gpu.utilization + '%')
+                                "
+                            >
+                                G{{ index
+                                }}<span v-if="gpu.utilization == null"> ?</span>
+                            </span>
+                        </div>
+                        <div v-else class="gpu-empty">
+                            {{ local('GPU data unavailable') }}
+                        </div>
+                        <div class="gpu-memory">
+                            <span
+                                >{{ local('GPU memory') }}
+                                {{ gpuSummary(server).memory }}</span
+                            ><span>{{ gpuSummary(server).memoryPercent }}</span>
+                        </div>
+                        <fv-progress-bar
+                            class="gpu-progress"
+                            :model-value="gpuSummary(server).ratio ?? 0"
+                            :foreground="subColor"
+                            background="var(--ph-border-subtle)"
+                            :border-radius="4"
+                            :theme="resolvedTheme"
+                            role="progressbar"
+                            :aria-label="local('GPU memory')"
+                            :aria-valuenow="gpuSummary(server).ratio"
+                            :aria-valuetext="
+                                gpuSummary(server).ratio == null
+                                    ? local('Unavailable')
+                                    : undefined
+                            "
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                        />
                     </div>
 
                     <div class="traffic-grid">
@@ -470,6 +540,44 @@ export default {
         loadRingValues(server) {
             const metrics = server.metrics || {};
             return [metrics.load1, metrics.load5, metrics.load15];
+        },
+        gpuSummary(server) {
+            const gpus = server.metrics.gpus || [];
+            const measured = gpus.filter((gpu) => gpu.utilization != null);
+            const complete = measured.length === gpus.length && gpus.length > 0;
+            const memoryComplete =
+                gpus.length > 0 &&
+                gpus.every(
+                    (gpu) => gpu.memoryTotal > 0 && gpu.memoryUsed != null
+                );
+            const totalMemory = memoryComplete
+                ? gpus.reduce((sum, gpu) => sum + gpu.memoryTotal, 0)
+                : 0;
+            const usedMemory = memoryComplete
+                ? gpus.reduce((sum, gpu) => sum + gpu.memoryUsed, 0)
+                : 0;
+            const ratio = totalMemory
+                ? Math.min(100, Math.round((usedMemory / totalMemory) * 100))
+                : null;
+            return {
+                active: complete
+                    ? measured.filter((gpu) => gpu.utilization > 0).length
+                    : '--',
+                total: gpus.length,
+                average: complete
+                    ? Math.round(
+                          measured.reduce(
+                              (sum, gpu) => sum + gpu.utilization,
+                              0
+                          ) / measured.length
+                      ) + '%'
+                    : '--',
+                memory: memoryComplete
+                    ? formatBytes(usedMemory) + ' / ' + formatBytes(totalMemory)
+                    : '--',
+                memoryPercent: ratio == null ? '--' : ratio + '%',
+                ratio
+            };
         },
         memoryColor(value) {
             if (value >= 85) return '#ef4444';
@@ -805,6 +913,79 @@ export default {
         .server-chart {
             margin: 0 auto;
         }
+    }
+
+    .gpu-summary {
+        min-width: 0;
+        padding: 12px;
+        border-radius: 18px;
+        background: var(--ph-status-block);
+        color: var(--servercat-muted);
+        font-size: 11px;
+    }
+
+    .gpu-summary-head,
+    .gpu-memory {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .gpu-summary-head strong {
+        color: var(--servercat-text);
+        font-size: 18px;
+    }
+    .gpu-average {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+    }
+    .gpu-average strong {
+        color: var(--status-sub-color);
+        font-size: 15px;
+    }
+    .gpu-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0;
+    }
+    .gpu-chip {
+        flex: 1 0 42px;
+        padding: 7px 5px;
+        border: 1px solid var(--ph-border-subtle);
+        border-radius: 8px;
+        background: var(--ph-status-block);
+        color: var(--servercat-muted);
+        text-align: center;
+    }
+    .gpu-chip.is-active {
+        background: color-mix(
+            in srgb,
+            var(--status-sub-color) 20%,
+            var(--ph-status-block)
+        );
+        color: var(--servercat-text);
+        border-color: color-mix(
+            in srgb,
+            var(--status-sub-color) 40%,
+            var(--ph-border)
+        );
+    }
+    .gpu-chip.is-unknown {
+        border-style: dashed;
+    }
+    .gpu-empty {
+        margin: 10px 0;
+    }
+    .gpu-memory {
+        margin-top: 8px;
+    }
+    .gpu-progress {
+        width: 100%;
+        margin-top: 6px;
     }
 
     .traffic-grid {

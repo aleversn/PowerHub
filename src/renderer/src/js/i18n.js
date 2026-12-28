@@ -1,4 +1,8 @@
 export default {
+    "GPUs active": { "en": "GPUs active", "cn": "张显卡使用中" },
+    "Average GPU utilization": { "en": "Average GPU utilization", "cn": "平均利用率" },
+    "GPU data unavailable": { "en": "GPU data unavailable", "cn": "GPU 数据不可用" },
+    "GPU memory": { "en": "GPU memory", "cn": "显存" },
     "Startup": { "en": "Startup", "cn": "启动" },
     "Launch at login": { "en": "Launch at login", "cn": "开机自启动" },
     "Start PowerHub when you sign in to your computer.": { "en": "Start PowerHub when you sign in to your computer.", "cn": "登录电脑时自动启动 PowerHub。" },

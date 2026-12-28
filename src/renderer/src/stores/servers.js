@@ -97,10 +97,10 @@ const normalizeGpus = (gpus) =>
         ? gpus.map((gpu, index) => ({
               id: gpu.id || String(index),
               name: gpu.name || `GPU ${index + 1}`,
-              memoryTotal: clampBytes(gpu.memoryTotal),
-              memoryUsed: clampBytes(gpu.memoryUsed),
-              memoryFree: clampBytes(gpu.memoryFree),
-              utilization: clampMetric(gpu.utilization),
+              memoryTotal: gpu.memoryTotal == null ? null : clampBytes(gpu.memoryTotal),
+              memoryUsed: gpu.memoryUsed == null ? null : clampBytes(gpu.memoryUsed),
+              memoryFree: gpu.memoryFree == null ? null : clampBytes(gpu.memoryFree),
+              utilization: gpu.utilization == null || gpu.utilization === '' ? null : clampMetric(gpu.utilization),
               temperature:
                   Number.isFinite(Number(gpu.temperature)) && Number(gpu.temperature) > 0
                       ? roundOne(gpu.temperature)

@@ -325,19 +325,21 @@ async function readGpu(client) {
         const result = await execRemote(client, "sh -lc '" + script + "'", 8000);
         const lines = splitLines(result.stdout);
         const nvidia = lines
-            .filter((line) => line.includes(','))
+            .filter((line) => /^\s*\d+\s*,/.test(line) && line.split(',').length >= 7)
             .map((line, index) => {
                 const parts = line.split(',').map((item) => item.trim());
-                const memoryTotal = asNumber(parts[2], 0) * 1024 * 1024;
-                const memoryUsed = asNumber(parts[3], 0) * 1024 * 1024;
-                const memoryFree = asNumber(parts[4], 0) * 1024 * 1024;
+                const gpuNumber = (value) => value && Number.isFinite(Number(value)) ? Number(value) : null;
+                const gpuBytes = (value) => { const number = gpuNumber(value); return number === null ? null : number * 1024 * 1024; };
+                const memoryTotal = gpuBytes(parts[2]);
+                const memoryUsed = gpuBytes(parts[3]);
+                const memoryFree = gpuBytes(parts[4]);
                 return {
                     id: parts[0] || String(index),
                     name: parts[1] || `GPU ${index + 1}`,
                     memoryTotal,
                     memoryUsed,
                     memoryFree,
-                    utilization: clampPercent(parts[5]),
+                    utilization: gpuNumber(parts[5]) === null ? null : clampPercent(parts[5]),
                     temperature:
                         asNumber(parts[6], 0) > 0 ? roundOne(asNumber(parts[6], 0)) : null,
                     source: 'nvidia'
@@ -352,7 +354,7 @@ async function readGpu(client) {
             memoryTotal: 0,
             memoryUsed: 0,
             memoryFree: 0,
-            utilization: 0,
+            utilization: null,
             temperature: null,
             source: 'lspci'
         }));
