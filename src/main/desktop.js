@@ -13,6 +13,7 @@ import { join } from 'path';
 import { readFileSync, writeFileSync, renameSync } from 'fs';
 import { is } from '@electron-toolkit/utils';
 import { createFloatingMetrics } from './floatingMetrics.js';
+import { createFullscreenMonitor } from './fullscreenMonitor.js';
 
 let mainWindow = null;
 let floatingWindow = null;
@@ -21,6 +22,9 @@ let quitting = false;
 let floatingRequested = false;
 let floatingDrag = null;
 let floatingMaterialSuspended = false;
+let floatingDisplayTimer = null;
+const FLOATING_WIDTH = 320;
+const FLOATING_HEIGHT = 35;
 let language = 'en';
 let theme = 'light';
 let desktopState = { mainVisible: true, floatingVisible: false, floatingPosition: null };
@@ -80,12 +84,26 @@ function saveFloatingPosition() {
     saveDesktopState();
 }
 
-function adjustFloatingPosition(snap = false) {
+function adjustFloatingPosition(snap = false, restoreSize = false) {
     if (!floatingWindow || floatingWindow.isDestroyed()) return;
     const bounds = floatingWindow.getBounds();
-    const next = constrainFloatingBounds(bounds, snap);
-    if (next.x !== bounds.x || next.y !== bounds.y) floatingWindow.setBounds(next);
+    const next = constrainFloatingBounds(restoreSize
+        ? { ...bounds, width: FLOATING_WIDTH, height: FLOATING_HEIGHT }
+        : bounds, snap);
+    if (next.x !== bounds.x || next.y !== bounds.y || next.width !== bounds.width || next.height !== bounds.height) {
+        floatingWindow.setBounds(next);
+    }
     saveFloatingPosition();
+}
+function handleFloatingDisplayChange() {
+    floatingDrag = null;
+    restoreFloatingMaterial();
+    clearTimeout(floatingDisplayTimer);
+    // Display and DPI changes can arrive in a burst while Windows is still resizing windows.
+    floatingDisplayTimer = setTimeout(() => {
+        floatingDisplayTimer = null;
+        adjustFloatingPosition(false, true);
+    }, 500);
 }
 const text = (en, cn) => (language === 'cn' ? cn : en);
 const monitor = createFloatingMetrics((metrics) => {
@@ -95,6 +113,12 @@ const monitor = createFloatingMetrics((metrics) => {
         floatingWindow.isVisible()
     ) {
         floatingWindow.webContents.send('floating-monitor:metrics', metrics);
+    }
+});
+
+const fullscreenMonitor = createFullscreenMonitor((fullscreen) => {
+    if (floatingWindow && !floatingWindow.isDestroyed()) {
+        floatingWindow.setAlwaysOnTop(!fullscreen);
     }
 });
 
@@ -169,10 +193,10 @@ function showMain() {
 
 function createFloatingWindow() {
     const win = new BrowserWindow({
-        width: 320,
-        height: 35,
-        minWidth: 320,
-        minHeight: 35,
+        width: FLOATING_WIDTH,
+        height: FLOATING_HEIGHT,
+        minWidth: FLOATING_WIDTH,
+        minHeight: FLOATING_HEIGHT,
         frame: false,
         resizable: false,
         show: false,
@@ -198,9 +222,11 @@ function createFloatingWindow() {
     }
     win.setMenu(null);
     win.on('show', () => {
+        adjustFloatingPosition(false, true);
         desktopState.floatingVisible = true;
         saveDesktopState();
         monitor.start();
+        fullscreenMonitor.start(win);
         updateMenu();
     });
     win.on('hide', () => {
@@ -209,6 +235,8 @@ function createFloatingWindow() {
         floatingRequested = false;
         if (!quitting) { desktopState.floatingVisible = false; saveDesktopState(); }
         monitor.stop();
+        fullscreenMonitor.stop();
+        win.setAlwaysOnTop(true);
         updateMenu();
     });
     win.on('close', (event) => {
@@ -220,6 +248,7 @@ function createFloatingWindow() {
     win.on('closed', () => {
         floatingRequested = false;
         monitor.stop();
+        fullscreenMonitor.stop();
         if (floatingWindow === win) floatingWindow = null;
         updateMenu();
     });
@@ -275,15 +304,18 @@ function updateMenu() {
 export function registerDesktop() {
     language = app.getLocale().toLowerCase().startsWith('zh') ? 'cn' : 'en';
     loadDesktopState();
-    screen.on('display-removed', () => adjustFloatingPosition());
-    screen.on('display-metrics-changed', () => adjustFloatingPosition());
+    screen.on('display-added', handleFloatingDisplayChange);
+    screen.on('display-removed', handleFloatingDisplayChange);
+    screen.on('display-metrics-changed', handleFloatingDisplayChange);
     app.on('before-quit', () => {
         quitting = true;
         monitor.stop();
+        fullscreenMonitor.stop();
     });
     nativeUpdater.on('before-quit-for-update', () => {
         quitting = true;
         monitor.stop();
+        fullscreenMonitor.stop();
     });
     ipcMain.on('min', (event) =>
         BrowserWindow.fromWebContents(event.sender)?.minimize()
